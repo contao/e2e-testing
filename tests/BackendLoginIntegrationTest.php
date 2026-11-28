@@ -106,6 +106,27 @@ final class BackendLoginIntegrationTest extends TestCase
         $this->assertSame([$first], $logins);
     }
 
+    #[DataProvider('browsers')]
+    public function testReusesASessionOnTheRequestedPath(BrowserType $type): void
+    {
+        $afterLoginCalls = 0;
+        $afterLogin = function (BackendBrowser $backend) use (&$afterLoginCalls): void {
+            $this->assertSame('k.jones', $backend->page()->locator('h1')->textContent());
+            $this->assertSame('/contao', parse_url($backend->page()->url(), PHP_URL_PATH));
+            ++$afterLoginCalls;
+        };
+
+        $first = $this->backend($type)->loginOrReuseSessionAs(afterLogin: $afterLogin, path: '/custom');
+        $this->assertSame('/custom', parse_url($first->page()->url(), PHP_URL_PATH));
+        $this->assertSame(1, $afterLoginCalls);
+
+        $second = $this->backend($type)->loginOrReuseSessionAs(afterLogin: $afterLogin, path: '/custom');
+        $this->assertSame('/custom', parse_url($second->page()->url(), PHP_URL_PATH));
+        $this->assertSame('k.jones', $second->page()->locator('h1')->textContent());
+        $this->assertSame('1', file_get_contents($this->directory.'/logins'));
+        $this->assertSame(1, $afterLoginCalls);
+    }
+
     public function testInvalidRemoteSessionFallsBackToLoginAndSwitchesUsers(): void
     {
         $cache = new BackendLoginSessionCache($this->cache, new SessionCache($this->cache, 'remote', new CookieSessionStorage()));
